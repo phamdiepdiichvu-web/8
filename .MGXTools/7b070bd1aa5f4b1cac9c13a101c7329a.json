@@ -2,7 +2,7 @@
     "tabs": {
         "00": {
             "tab_id": "00",
-            "cwd": "/workspace/shadcn-ui",
+            "cwd": "/workspace/luxber-backend",
             "observer": {
                 "block": "Terminal",
                 "uuid": "03c8876b-5362-49d6-91a6-27deda2cbe58",
