@@ -7,8 +7,6 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 require('dotenv').config();
 
-const { database } = require('./config/database');
-
 // Import routes
 const authRoutes = require('./routes/auth');
 const customerRoutes = require('./routes/customers');
@@ -27,8 +25,8 @@ app.use(helmet({
 
 // Rate limiting
 const limiter = rateLimit({
-  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW) * 60 * 1000, // 15 minutes
-  max: parseInt(process.env.RATE_LIMIT_MAX), // limit each IP to 100 requests per windowMs
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW || 15) * 60 * 1000, // 15 minutes
+  max: parseInt(process.env.RATE_LIMIT_MAX || 100), // limit each IP to 100 requests per windowMs
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again later.'
@@ -72,7 +70,8 @@ app.get('/api/health', (req, res) => {
     success: true,
     message: 'LuxBer API is running',
     timestamp: new Date().toISOString(),
-    version: '1.0.0'
+    version: '1.0.0',
+    database: 'disconnected - development mode'
   });
 });
 
@@ -130,33 +129,21 @@ app.use((error, req, res, next) => {
   });
 });
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  console.log('SIGTERM received, shutting down gracefully');
-  await database.disconnect();
-  process.exit(0);
-});
-
-process.on('SIGINT', async () => {
-  console.log('SIGINT received, shutting down gracefully');
-  await database.disconnect();
-  process.exit(0);
-});
-
-// Start server
+// Start server without database connection
 const startServer = async () => {
   try {
-    // Connect to database
-    await database.connect();
+    console.log('🚀 Starting LuxBer API Server in development mode...');
+    console.log('⚠️  Database connection skipped - using mock data');
     
     // Start server
     app.listen(PORT, () => {
       console.log(`
 🚀 LuxBer API Server is running!
 📍 Port: ${PORT}
-🌍 Environment: ${process.env.NODE_ENV}
+🌍 Environment: ${process.env.NODE_ENV || 'development'}
 🔗 Health Check: http://localhost:${PORT}/api/health
-📚 Frontend URL: ${process.env.FRONTEND_URL}
+📚 Frontend URL: ${process.env.FRONTEND_URL || 'http://localhost:3000'}
+⚠️  Database: Disconnected (Development Mode)
       `);
     });
   } catch (error) {

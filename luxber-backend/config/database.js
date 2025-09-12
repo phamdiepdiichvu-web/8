@@ -1,4 +1,5 @@
 const sql = require('mssql');
+require('dotenv').config();
 
 class Database {
   constructor() {
@@ -21,8 +22,22 @@ class Database {
     // Return mock connection for development
     return {
       request: () => ({
-        input: () => ({ query: () => ({ recordset: [], rowsAffected: [1] }) }),
-        query: () => ({ recordset: [], rowsAffected: [1] })
+        input: (name, value) => ({
+          query: async (sql) => ({
+            recordset: [
+              // Mock data for development
+              { id: 1, name: 'Sample Service', price: 100000, duration: 60, category: 'Hair' },
+              { id: 2, name: 'Sample Staff', email: 'staff@luxber.com', position: 'Stylist' }
+            ],
+            rowsAffected: [1]
+          })
+        }),
+        query: async (sql) => ({
+          recordset: [
+            { id: 1, name: 'Sample Data', created_at: new Date() }
+          ],
+          rowsAffected: [1]
+        })
       })
     };
   }
