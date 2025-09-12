@@ -1,535 +1,410 @@
+import { tokenManager } from './auth';
+
 const API_BASE_URL = 'http://localhost:5000/api';
 
-// Types
-export interface Customer {
-  id: number;
-  name: string;
-  email: string;
-  phone: string;
-  address?: string;
-  date_of_birth?: string;
-  gender?: 'male' | 'female' | 'other';
-  notes?: string;
-  total_visits: number;
-  total_spent: number;
-  last_visit?: string;
-  status: 'active' | 'inactive' | 'vip';
-  created_at: string;
-  updated_at: string;
-}
+// API client with authentication
+class ApiClient {
+  private baseURL: string;
 
-export interface Service {
-  id: number;
-  name: string;
-  description: string;
-  price: number;
-  duration: number;
-  category: string;
-  is_active: boolean;
-  image_url?: string;
-  created_at: string;
-  updated_at: string;
-}
+  constructor(baseURL: string) {
+    this.baseURL = baseURL;
+  }
 
-export interface Staff {
-  id: number;
-  name: string;
-  email: string;
-  phone: string;
-  position: string;
-  salary: number;
-  hire_date: string;
-  is_active: boolean;
-  avatar?: string;
-  skills?: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface Booking {
-  id: number;
-  customer_id: number;
-  staff_id: number;
-  service_id: number;
-  appointment_date: string;
-  status: 'scheduled' | 'completed' | 'cancelled' | 'no_show';
-  notes?: string;
-  total_amount: number;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface User {
-  id: number;
-  name: string;
-  email: string;
-  role: string;
-}
-
-export interface AuthResponse {
-  message: string;
-  user: User;
-  token: string;
-}
-
-export interface ApiResponse<T> {
-  data: T[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    pages: number;
-  };
-}
-
-export interface DashboardStats {
-  totalCustomers: number;
-  totalBookings: number;
-  totalRevenue: number;
-  totalServices: number;
-  recentBookings: Booking[];
-  monthlyRevenue: Array<{
-    month: string;
-    revenue: number;
-  }>;
-  topServices: Array<{
-    name: string;
-    bookings: number;
-  }>;
-}
-
-export interface CreateBookingRequest {
-  customer_id: number;
-  staff_id: number;
-  service_id: number;
-  appointment_date: string;
-  notes?: string;
-  total_amount: number;
-}
-
-export interface PaginationParams {
-  page?: number;
-  limit?: number;
-}
-
-// Token management
-const getToken = (): string | null => {
-  return localStorage.getItem('token');
-};
-
-const setToken = (token: string): void => {
-  localStorage.setItem('token', token);
-};
-
-const clearToken = (): void => {
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
-};
-
-// Helper function to get auth headers
-const getAuthHeaders = () => {
-  const token = getToken();
-  return {
-    'Content-Type': 'application/json',
-    ...(token && { Authorization: `Bearer ${token}` }),
-  };
-};
-
-// Auth functions
-export const authAPI = {
-  async login(email: string, password: string): Promise<AuthResponse> {
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<T> {
+    const token = tokenManager.getToken();
+    
+    const config: RequestInit = {
+      ...options,
       headers: {
         'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...options.headers,
       },
+    };
+
+    const response = await fetch(`${this.baseURL}${endpoint}`, config);
+    
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+    }
+
+    return response.json();
+  }
+
+  // Authentication
+  async login(email: string, password: string) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      data: {
+        token: string;
+        user: {
+          id: number;
+          email: string;
+          name: string;
+          role: string;
+        };
+      };
+    }>('/auth/login', {
+      method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Đăng nhập thất bại');
-    }
-
-    const data = await response.json();
-    
-    // Store token and user in localStorage
-    if (data.token) {
-      setToken(data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-    }
-    
-    return data;
-  },
-
-  async register(name: string, email: string, password: string): Promise<AuthResponse> {
-    const response = await fetch(`${API_BASE_URL}/auth/register`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ name, email, password }),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Đăng ký thất bại');
-    }
-
-    const data = await response.json();
-    
-    // Store token and user in localStorage
-    if (data.token) {
-      setToken(data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-    }
-    
-    return data;
-  },
-
-  logout() {
-    clearToken();
-  },
-
-  getToken(): string | null {
-    return getToken();
-  },
-
-  getUser(): User | null {
-    const userStr = localStorage.getItem('user');
-    return userStr ? JSON.parse(userStr) : null;
-  },
-
-  isAuthenticated(): boolean {
-    return !!getToken();
   }
-};
 
-// Customer API
-export const customersAPI = {
-  async getAll(page = 1, limit = 10): Promise<ApiResponse<Customer>> {
-    const response = await fetch(`${API_BASE_URL}/customers?page=${page}&limit=${limit}`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải danh sách khách hàng');
-    }
-
-    return response.json();
-  },
-
-  async getById(id: number): Promise<Customer> {
-    const response = await fetch(`${API_BASE_URL}/customers/${id}`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải thông tin khách hàng');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async create(customer: Omit<Customer, 'id' | 'created_at' | 'updated_at' | 'total_visits' | 'total_spent'>): Promise<Customer> {
-    const response = await fetch(`${API_BASE_URL}/customers`, {
+  async register(userData: {
+    email: string;
+    password: string;
+    name: string;
+    phone?: string;
+  }) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      data: {
+        token: string;
+        user: {
+          id: number;
+          email: string;
+          name: string;
+          role: string;
+        };
+      };
+    }>('/auth/register', {
       method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(customer),
+      body: JSON.stringify(userData),
     });
+  }
 
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Không thể tạo khách hàng');
-    }
+  async getProfile() {
+    return this.request<{
+      success: boolean;
+      data: {
+        id: number;
+        email: string;
+        name: string;
+        role: string;
+        phone?: string;
+        created_at: string;
+      };
+    }>('/auth/profile');
+  }
 
-    const result = await response.json();
-    return result.data || result;
-  },
+  // Services
+  async getServices(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    category?: string;
+  }) {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append('page', params.page.toString());
+    if (params?.limit) searchParams.append('limit', params.limit.toString());
+    if (params?.search) searchParams.append('search', params.search);
+    if (params?.category) searchParams.append('category', params.category);
 
-  async update(id: number, customer: Partial<Customer>): Promise<Customer> {
-    const response = await fetch(`${API_BASE_URL}/customers/${id}`, {
+    const queryString = searchParams.toString();
+    const endpoint = `/services${queryString ? `?${queryString}` : ''}`;
+
+    return this.request<{
+      success: boolean;
+      data: Array<{
+        id: number;
+        name: string;
+        price: number;
+        duration: number;
+        category: string;
+        description: string;
+        is_active: boolean;
+        created_at: string;
+      }>;
+      pagination: {
+        page: number;
+        limit: number;
+        pages: number | null;
+      };
+    }>(endpoint);
+  }
+
+  async createService(serviceData: {
+    name: string;
+    price: number;
+    duration: number;
+    category: string;
+    description: string;
+  }) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      data: {
+        id: number;
+        name: string;
+        price: number;
+        duration: number;
+        category: string;
+        description: string;
+        is_active: boolean;
+        created_at: string;
+      };
+    }>('/services', {
+      method: 'POST',
+      body: JSON.stringify(serviceData),
+    });
+  }
+
+  async updateService(id: number, serviceData: Partial<{
+    name: string;
+    price: number;
+    duration: number;
+    category: string;
+    description: string;
+    is_active: boolean;
+  }>) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      data: {
+        id: number;
+        name: string;
+        price: number;
+        duration: number;
+        category: string;
+        description: string;
+        is_active: boolean;
+        created_at: string;
+      };
+    }>(`/services/${id}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(customer),
+      body: JSON.stringify(serviceData),
     });
+  }
 
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Không thể cập nhật khách hàng');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async delete(id: number): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/customers/${id}`, {
+  async deleteService(id: number) {
+    return this.request<{
+      success: boolean;
+      message: string;
+    }>(`/services/${id}`, {
       method: 'DELETE',
-      headers: getAuthHeaders(),
     });
+  }
 
-    if (!response.ok) {
-      throw new Error('Không thể xóa khách hàng');
-    }
-  },
+  // Staff
+  async getStaff(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    position?: string;
+  }) {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append('page', params.page.toString());
+    if (params?.limit) searchParams.append('limit', params.limit.toString());
+    if (params?.search) searchParams.append('search', params.search);
+    if (params?.position) searchParams.append('position', params.position);
+
+    const queryString = searchParams.toString();
+    const endpoint = `/staff${queryString ? `?${queryString}` : ''}`;
+
+    return this.request<{
+      success: boolean;
+      data: Array<{
+        id: number;
+        name: string;
+        email: string;
+        phone: string;
+        position: string;
+        is_active: boolean;
+        created_at: string;
+      }>;
+      pagination: {
+        page: number;
+        limit: number;
+        pages: number | null;
+      };
+    }>(endpoint);
+  }
+
+  async createStaff(staffData: {
+    name: string;
+    email: string;
+    phone: string;
+    position: string;
+  }) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      data: {
+        id: number;
+        name: string;
+        email: string;
+        phone: string;
+        position: string;
+        is_active: boolean;
+        created_at: string;
+      };
+    }>('/staff', {
+      method: 'POST',
+      body: JSON.stringify(staffData),
+    });
+  }
+
+  // Customers
+  async getCustomers(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append('page', params.page.toString());
+    if (params?.limit) searchParams.append('limit', params.limit.toString());
+    if (params?.search) searchParams.append('search', params.search);
+
+    const queryString = searchParams.toString();
+    const endpoint = `/customers${queryString ? `?${queryString}` : ''}`;
+
+    return this.request<{
+      success: boolean;
+      data: {
+        data: Array<{
+          id: number;
+          name: string;
+          email: string;
+          phone: string;
+          address: string;
+          created_at: string;
+        }>;
+        pagination: {
+          page: number;
+          limit: number;
+          totalPages: number | null;
+        };
+      };
+    }>(endpoint);
+  }
+
+  async createCustomer(customerData: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+  }) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      data: {
+        id: number;
+        name: string;
+        email: string;
+        phone: string;
+        address: string;
+        created_at: string;
+      };
+    }>('/customers', {
+      method: 'POST',
+      body: JSON.stringify(customerData),
+    });
+  }
+
+  // Bookings
+  async getBookings(params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    date?: string;
+  }) {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append('page', params.page.toString());
+    if (params?.limit) searchParams.append('limit', params.limit.toString());
+    if (params?.status) searchParams.append('status', params.status);
+    if (params?.date) searchParams.append('date', params.date);
+
+    const queryString = searchParams.toString();
+    const endpoint = `/bookings${queryString ? `?${queryString}` : ''}`;
+
+    return this.request<{
+      success: boolean;
+      data: {
+        bookings: Array<{
+          id: number;
+          customer_id: number;
+          service_id: number;
+          staff_id: number;
+          booking_date: string;
+          booking_time: string;
+          status: string;
+          notes?: string;
+          created_at: string;
+        }>;
+        pagination: {
+          current_page: number;
+          per_page: number;
+          total_pages: number | null;
+          has_next: boolean;
+          has_prev: boolean;
+        };
+      };
+    }>(endpoint);
+  }
+
+  async createBooking(bookingData: {
+    customer_id: number;
+    service_id: number;
+    staff_id: number;
+    booking_date: string;
+    booking_time: string;
+    notes?: string;
+  }) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      data: {
+        id: number;
+        customer_id: number;
+        service_id: number;
+        staff_id: number;
+        booking_date: string;
+        booking_time: string;
+        status: string;
+        notes?: string;
+        created_at: string;
+      };
+    }>('/bookings', {
+      method: 'POST',
+      body: JSON.stringify(bookingData),
+    });
+  }
+}
+
+// Create and export API client instance
+export const apiClient = new ApiClient(API_BASE_URL);
+
+// Export individual API functions for backward compatibility
+export const authAPI = {
+  login: (email: string, password: string) => apiClient.login(email, password),
+  register: (userData: any) => apiClient.register(userData),
+  getProfile: () => apiClient.getProfile(),
 };
 
-// Service API
 export const servicesAPI = {
-  async getAll(page = 1, limit = 10): Promise<ApiResponse<Service>> {
-    const response = await fetch(`${API_BASE_URL}/services?page=${page}&limit=${limit}`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải danh sách dịch vụ');
-    }
-
-    return response.json();
-  },
-
-  async getById(id: number): Promise<Service> {
-    const response = await fetch(`${API_BASE_URL}/services/${id}`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải thông tin dịch vụ');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async create(service: Omit<Service, 'id' | 'created_at' | 'updated_at'>): Promise<Service> {
-    const response = await fetch(`${API_BASE_URL}/services`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(service),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Không thể tạo dịch vụ');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async update(id: number, service: Partial<Service>): Promise<Service> {
-    const response = await fetch(`${API_BASE_URL}/services/${id}`, {
-      method: 'PUT',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(service),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Không thể cập nhật dịch vụ');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async delete(id: number): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/services/${id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể xóa dịch vụ');
-    }
-  },
+  getAll: (params?: any) => apiClient.getServices(params),
+  create: (data: any) => apiClient.createService(data),
+  update: (id: number, data: any) => apiClient.updateService(id, data),
+  delete: (id: number) => apiClient.deleteService(id),
 };
 
-// Staff API
 export const staffAPI = {
-  async getAll(page = 1, limit = 10): Promise<ApiResponse<Staff>> {
-    const response = await fetch(`${API_BASE_URL}/staff?page=${page}&limit=${limit}`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải danh sách nhân viên');
-    }
-
-    return response.json();
-  },
-
-  async getById(id: number): Promise<Staff> {
-    const response = await fetch(`${API_BASE_URL}/staff/${id}`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải thông tin nhân viên');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async create(staff: Omit<Staff, 'id' | 'created_at' | 'updated_at'>): Promise<Staff> {
-    const response = await fetch(`${API_BASE_URL}/staff`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(staff),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Không thể tạo nhân viên');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async update(id: number, staff: Partial<Staff>): Promise<Staff> {
-    const response = await fetch(`${API_BASE_URL}/staff/${id}`, {
-      method: 'PUT',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(staff),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Không thể cập nhật nhân viên');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async delete(id: number): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/staff/${id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể xóa nhân viên');
-    }
-  },
+  getAll: (params?: any) => apiClient.getStaff(params),
+  create: (data: any) => apiClient.createStaff(data),
 };
 
-// Booking API
+export const customersAPI = {
+  getAll: (params?: any) => apiClient.getCustomers(params),
+  create: (data: any) => apiClient.createCustomer(data),
+};
+
 export const bookingsAPI = {
-  async getAll(page = 1, limit = 10): Promise<ApiResponse<Booking>> {
-    const response = await fetch(`${API_BASE_URL}/bookings?page=${page}&limit=${limit}`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải danh sách đặt lịch');
-    }
-
-    return response.json();
-  },
-
-  async getById(id: number): Promise<Booking> {
-    const response = await fetch(`${API_BASE_URL}/bookings/${id}`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải thông tin đặt lịch');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async create(booking: CreateBookingRequest): Promise<Booking> {
-    const response = await fetch(`${API_BASE_URL}/bookings`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(booking),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Không thể tạo đặt lịch');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async update(id: number, booking: Partial<Booking>): Promise<Booking> {
-    const response = await fetch(`${API_BASE_URL}/bookings/${id}`, {
-      method: 'PUT',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(booking),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Không thể cập nhật đặt lịch');
-    }
-
-    const result = await response.json();
-    return result.data || result;
-  },
-
-  async delete(id: number): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/bookings/${id}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể xóa đặt lịch');
-    }
-  },
-};
-
-// Dashboard API
-export const dashboardAPI = {
-  async getStats(): Promise<DashboardStats> {
-    const response = await fetch(`${API_BASE_URL}/dashboard/stats`, {
-      headers: getAuthHeaders(),
-    });
-
-    if (!response.ok) {
-      throw new Error('Không thể tải thống kê dashboard');
-    }
-
-    return response.json();
-  },
-};
-
-// Health check
-export const healthAPI = {
-  check: async () => {
-    return await fetch('http://localhost:5000/health').then(res => res.json());
-  },
-};
-
-// API Service object for compatibility
-export const apiService = {
-  auth: authAPI,
-  customers: customersAPI,
-  services: servicesAPI,
-  staff: staffAPI,
-  bookings: bookingsAPI,
-  dashboard: dashboardAPI,
-  health: healthAPI,
-};
-
-// Export all APIs
-export default {
-  auth: authAPI,
-  customers: customersAPI,
-  services: servicesAPI,
-  staff: staffAPI,
-  bookings: bookingsAPI,
-  dashboard: dashboardAPI,
-  health: healthAPI,
-  apiService,
+  getAll: (params?: any) => apiClient.getBookings(params),
+  create: (data: any) => apiClient.createBooking(data),
 };
