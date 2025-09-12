@@ -1,105 +1,43 @@
-import { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Download, 
-  Edit, 
-  Trash2, 
-  Eye,
-  Scissors,
-  Clock,
-  DollarSign,
-  MoreHorizontal,
-  Package
-} from 'lucide-react';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
-import Sidebar from '@/components/layout/Sidebar';
-import Header from '@/components/layout/Header';
+import React, { useState, useEffect } from 'react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Plus, Edit, Trash2, Search } from 'lucide-react';
 import { servicesAPI, Service } from '@/lib/api';
 import { toast } from 'sonner';
 
-interface ServiceFormData {
-  name: string;
-  description: string;
-  price: number;
-  duration: number;
-  category: string;
-  is_active: boolean;
-}
-
-export default function Services() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+const Services = () => {
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [formData, setFormData] = useState<ServiceFormData>({
+  const [editingService, setEditingService] = useState<Service | null>(null);
+  const [formData, setFormData] = useState({
     name: '',
     description: '',
-    price: 0,
-    duration: 30,
-    category: '',
-    is_active: true
+    price: '',
+    duration: '',
+    category: ''
   });
 
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: 10,
-    total: 0,
-    pages: 0
-  });
-
-  const categories = ['Cắt Tóc', 'Nhuộm Tóc', 'Tạo Kiểu', 'Chăm Sóc', 'Massage', 'Khác'];
+  const categories = ['Hair', 'Nails', 'Facial', 'Massage', 'Other'];
 
   useEffect(() => {
     loadServices();
-  }, [pagination.page, searchQuery]);
+  }, []);
 
   const loadServices = async () => {
     try {
       setLoading(true);
-      const response = await servicesAPI.getAll(pagination.page, pagination.limit);
-      
-      setServices(response.data);
-      setPagination(prev => ({
-        ...prev,
-        total: response.pagination.total,
-        pages: response.pagination.pages
-      }));
+      const data = await servicesAPI.getAll();
+      setServices(data);
     } catch (error) {
       console.error('Error loading services:', error);
       toast.error('Không thể tải danh sách dịch vụ');
@@ -108,423 +46,343 @@ export default function Services() {
     }
   };
 
-  const handleCreateService = async () => {
+  const handleCreate = async () => {
     try {
-      await servicesAPI.create(formData);
-      
+      if (!formData.name || !formData.price || !formData.duration || !formData.category) {
+        toast.error('Vui lòng điền đầy đủ thông tin');
+        return;
+      }
+
+      const newService = await servicesAPI.create({
+        name: formData.name,
+        description: formData.description,
+        price: parseInt(formData.price),
+        duration: parseInt(formData.duration),
+        category: formData.category
+      });
+
+      setServices(prev => [...prev, newService]);
       setIsCreateDialogOpen(false);
       resetForm();
-      loadServices();
-      toast.success('Thêm dịch vụ thành công');
-    } catch (error) {
+      toast.success('Tạo dịch vụ thành công');
+    } catch (error: any) {
       console.error('Error creating service:', error);
-      toast.error('Không thể thêm dịch vụ');
+      toast.error(error.message || 'Không thể tạo dịch vụ');
     }
   };
 
-  const handleEditService = async () => {
-    if (!selectedService) return;
-    
+  const handleEdit = async () => {
     try {
-      await servicesAPI.update(selectedService.id, formData);
-      
+      if (!editingService || !formData.name || !formData.price || !formData.duration || !formData.category) {
+        toast.error('Vui lòng điền đầy đủ thông tin');
+        return;
+      }
+
+      const updatedService = await servicesAPI.update(editingService.id, {
+        name: formData.name,
+        description: formData.description,
+        price: parseInt(formData.price),
+        duration: parseInt(formData.duration),
+        category: formData.category
+      });
+
+      setServices(prev => prev.map(service => 
+        service.id === editingService.id ? updatedService : service
+      ));
       setIsEditDialogOpen(false);
-      setSelectedService(null);
+      setEditingService(null);
       resetForm();
-      loadServices();
       toast.success('Cập nhật dịch vụ thành công');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error updating service:', error);
-      toast.error('Không thể cập nhật dịch vụ');
+      toast.error(error.message || 'Không thể cập nhật dịch vụ');
     }
   };
 
-  const handleDeleteService = async (id: number) => {
-    if (window.confirm('Bạn có chắc chắn muốn xóa dịch vụ này?')) {
-      try {
-        await servicesAPI.delete(id);
-        loadServices();
-        toast.success('Xóa dịch vụ thành công');
-      } catch (error) {
-        console.error('Error deleting service:', error);
-        toast.error('Không thể xóa dịch vụ');
-      }
+  const handleDelete = async (id: number) => {
+    if (!confirm('Bạn có chắc chắn muốn xóa dịch vụ này?')) return;
+
+    try {
+      await servicesAPI.delete(id);
+      setServices(prev => prev.filter(service => service.id !== id));
+      toast.success('Xóa dịch vụ thành công');
+    } catch (error: any) {
+      console.error('Error deleting service:', error);
+      toast.error(error.message || 'Không thể xóa dịch vụ');
     }
+  };
+
+  const openEditDialog = (service: Service) => {
+    setEditingService(service);
+    setFormData({
+      name: service.name,
+      description: service.description,
+      price: service.price.toString(),
+      duration: service.duration.toString(),
+      category: service.category
+    });
+    setIsEditDialogOpen(true);
   };
 
   const resetForm = () => {
     setFormData({
       name: '',
       description: '',
-      price: 0,
-      duration: 30,
-      category: '',
-      is_active: true
+      price: '',
+      duration: '',
+      category: ''
     });
   };
 
-  const openEditDialog = (service: Service) => {
-    setSelectedService(service);
-    setFormData({
-      name: service.name,
-      description: service.description || '',
-      price: service.price,
-      duration: service.duration,
-      category: service.category,
-      is_active: service.is_active
-    });
-    setIsEditDialogOpen(true);
-  };
+  const filteredServices = services.filter(service =>
+    service.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    service.category.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
-  const formatCurrency = (amount: number) => {
+  const formatPrice = (price: number) => {
     return new Intl.NumberFormat('vi-VN', {
       style: 'currency',
       currency: 'VND'
-    }).format(amount);
+    }).format(price);
   };
 
-  const formatDuration = (minutes: number) => {
-    if (minutes < 60) {
-      return `${minutes} phút`;
-    }
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
-    return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}p` : `${hours} giờ`;
-  };
-
-  const ServiceForm = ({ isEdit = false }) => (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="name" className="text-white/90">Tên dịch vụ *</Label>
-        <Input
-          id="name"
-          value={formData.name}
-          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-          className="glass-effect text-white border-white/20 focus:border-amber-400"
-          placeholder="Nhập tên dịch vụ"
-          required
-        />
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-lg">Đang tải...</div>
       </div>
+    );
+  }
 
-      <div className="space-y-2">
-        <Label htmlFor="description" className="text-white/90">Mô tả</Label>
-        <Textarea
-          id="description"
-          value={formData.description}
-          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-          className="glass-effect text-white border-white/20 focus:border-amber-400"
-          placeholder="Mô tả chi tiết về dịch vụ..."
-          rows={3}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="price" className="text-white/90">Giá dịch vụ (VND) *</Label>
-          <Input
-            id="price"
-            type="number"
-            value={formData.price}
-            onChange={(e) => setFormData({ ...formData, price: parseInt(e.target.value) || 0 })}
-            className="glass-effect text-white border-white/20 focus:border-amber-400"
-            placeholder="150000"
-            required
-          />
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Dịch vụ</h1>
+          <p className="text-muted-foreground">Quản lý danh sách dịch vụ của salon</p>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="duration" className="text-white/90">Thời gian (phút) *</Label>
-          <Input
-            id="duration"
-            type="number"
-            value={formData.duration}
-            onChange={(e) => setFormData({ ...formData, duration: parseInt(e.target.value) || 30 })}
-            className="glass-effect text-white border-white/20 focus:border-amber-400"
-            placeholder="30"
-            required
-          />
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="category" className="text-white/90">Danh mục *</Label>
-        <Input
-          id="category"
-          value={formData.category}
-          onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-          className="glass-effect text-white border-white/20 focus:border-amber-400"
-          placeholder="Chọn hoặc nhập danh mục"
-          list="categories"
-          required
-        />
-        <datalist id="categories">
-          {categories.map((category) => (
-            <option key={category} value={category} />
-          ))}
-        </datalist>
+        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Thêm dịch vụ
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Thêm dịch vụ mới</DialogTitle>
+              <DialogDescription>
+                Nhập thông tin dịch vụ mới
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label htmlFor="name">Tên dịch vụ</Label>
+                <Input
+                  id="name"
+                  value={formData.name}
+                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="Nhập tên dịch vụ"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="category">Danh mục</Label>
+                <Select value={formData.category} onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Chọn danh mục" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map(category => (
+                      <SelectItem key={category} value={category}>{category}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="price">Giá (VNĐ)</Label>
+                  <Input
+                    id="price"
+                    type="number"
+                    value={formData.price}
+                    onChange={(e) => setFormData(prev => ({ ...prev, price: e.target.value }))}
+                    placeholder="0"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="duration">Thời gian (phút)</Label>
+                  <Input
+                    id="duration"
+                    type="number"
+                    value={formData.duration}
+                    onChange={(e) => setFormData(prev => ({ ...prev, duration: e.target.value }))}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="description">Mô tả</Label>
+                <Textarea
+                  id="description"
+                  value={formData.description}
+                  onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                  placeholder="Mô tả dịch vụ"
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="submit" onClick={handleCreate}>Tạo dịch vụ</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <div className="flex items-center space-x-2">
-        <Switch
-          id="is_active"
-          checked={formData.is_active}
-          onCheckedChange={(checked) => setFormData({ ...formData, is_active: checked })}
+        <Search className="h-4 w-4 text-muted-foreground" />
+        <Input
+          placeholder="Tìm kiếm dịch vụ..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="max-w-sm"
         />
-        <Label htmlFor="is_active" className="text-white/90">Kích hoạt dịch vụ</Label>
       </div>
-    </div>
-  );
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-amber-900 to-slate-900 flex">
-      {/* Sidebar */}
-      <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
-      
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col">
-        <Header 
-          title="Quản Lý Dịch Vụ" 
-          subtitle="Quản lý danh mục dịch vụ và giá cả"
-        />
-        
-        <main className="flex-1 p-6 overflow-y-auto">
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-            <Card className="glass-effect-strong border-white/20 hover-lift">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-white/60 text-sm">Tổng Dịch Vụ</p>
-                    <p className="text-2xl font-bold text-white">{pagination.total}</p>
-                  </div>
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500 flex items-center justify-center">
-                    <Package className="w-6 h-6 text-white" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Danh sách dịch vụ ({filteredServices.length})</CardTitle>
+          <CardDescription>
+            Quản lý tất cả dịch vụ của salon
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tên dịch vụ</TableHead>
+                <TableHead>Danh mục</TableHead>
+                <TableHead>Giá</TableHead>
+                <TableHead>Thời gian</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead className="text-right">Thao tác</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredServices.map((service) => (
+                <TableRow key={service.id}>
+                  <TableCell className="font-medium">
+                    <div>
+                      <div>{service.name}</div>
+                      {service.description && (
+                        <div className="text-sm text-muted-foreground">{service.description}</div>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="secondary">{service.category}</Badge>
+                  </TableCell>
+                  <TableCell>{formatPrice(service.price)}</TableCell>
+                  <TableCell>{service.duration} phút</TableCell>
+                  <TableCell>
+                    <Badge variant={service.is_active ? "default" : "secondary"}>
+                      {service.is_active ? "Hoạt động" : "Tạm dừng"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end space-x-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openEditDialog(service)}
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDelete(service.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
-            <Card className="glass-effect-strong border-white/20 hover-lift">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-white/60 text-sm">Dịch Vụ Hoạt Động</p>
-                    <p className="text-2xl font-bold text-white">{services.filter(s => s.is_active).length}</p>
-                  </div>
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 flex items-center justify-center">
-                    <Scissors className="w-6 h-6 text-white" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="glass-effect-strong border-white/20 hover-lift">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-white/60 text-sm">Giá Trung Bình</p>
-                    <p className="text-2xl font-bold text-white">
-                      {services.length > 0 ? formatCurrency(services.reduce((sum, s) => sum + s.price, 0) / services.length) : '0₫'}
-                    </p>
-                  </div>
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-r from-green-500 to-emerald-500 flex items-center justify-center">
-                    <DollarSign className="w-6 h-6 text-white" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="glass-effect-strong border-white/20 hover-lift">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-white/60 text-sm">Thời Gian TB</p>
-                    <p className="text-2xl font-bold text-white">
-                      {services.length > 0 ? `${Math.round(services.reduce((sum, s) => sum + s.duration, 0) / services.length)} phút` : '0 phút'}
-                    </p>
-                  </div>
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center">
-                    <Clock className="w-6 h-6 text-white" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Actions Bar */}
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center space-x-4">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-white/40 w-4 h-4" />
+      {/* Edit Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Chỉnh sửa dịch vụ</DialogTitle>
+            <DialogDescription>
+              Cập nhật thông tin dịch vụ
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="edit-name">Tên dịch vụ</Label>
+              <Input
+                id="edit-name"
+                value={formData.name}
+                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                placeholder="Nhập tên dịch vụ"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-category">Danh mục</Label>
+              <Select value={formData.category} onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn danh mục" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map(category => (
+                    <SelectItem key={category} value={category}>{category}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="edit-price">Giá (VNĐ)</Label>
                 <Input
-                  placeholder="Tìm kiếm dịch vụ..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10 w-80 glass-effect border-white/20 text-white placeholder:text-white/40 focus:border-amber-400"
+                  id="edit-price"
+                  type="number"
+                  value={formData.price}
+                  onChange={(e) => setFormData(prev => ({ ...prev, price: e.target.value }))}
+                  placeholder="0"
                 />
               </div>
-              <Button variant="outline" className="glass-effect text-white border-white/20 hover:bg-white/10">
-                <Filter className="w-4 h-4 mr-2" />
-                Lọc
-              </Button>
+              <div className="grid gap-2">
+                <Label htmlFor="edit-duration">Thời gian (phút)</Label>
+                <Input
+                  id="edit-duration"
+                  type="number"
+                  value={formData.duration}
+                  onChange={(e) => setFormData(prev => ({ ...prev, duration: e.target.value }))}
+                  placeholder="0"
+                />
+              </div>
             </div>
-
-            <div className="flex items-center space-x-3">
-              <Button variant="outline" className="glass-effect text-white border-white/20 hover:bg-white/10">
-                <Download className="w-4 h-4 mr-2" />
-                Xuất Excel
-              </Button>
-              
-              <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-                <DialogTrigger asChild>
-                  <Button className="bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white border-0">
-                    <Plus className="w-4 h-4 mr-2" />
-                    Thêm Dịch Vụ
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="glass-effect-strong border-white/20 max-w-2xl">
-                  <DialogHeader>
-                    <DialogTitle className="text-white">Thêm Dịch Vụ Mới</DialogTitle>
-                    <DialogDescription className="text-white/60">
-                      Tạo dịch vụ mới cho salon
-                    </DialogDescription>
-                  </DialogHeader>
-                  <ServiceForm />
-                  <DialogFooter>
-                    <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)} className="glass-effect text-white border-white/20">
-                      Hủy
-                    </Button>
-                    <Button onClick={handleCreateService} className="bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white border-0">
-                      Thêm Dịch Vụ
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-description">Mô tả</Label>
+              <Textarea
+                id="edit-description"
+                value={formData.description}
+                onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                placeholder="Mô tả dịch vụ"
+              />
             </div>
           </div>
-
-          {/* Services Table */}
-          <Card className="glass-effect-strong border-white/20">
-            <CardHeader>
-              <CardTitle className="text-white">Danh Sách Dịch Vụ</CardTitle>
-              <CardDescription className="text-white/60">
-                Quản lý tất cả dịch vụ và giá cả của salon
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="rounded-lg border border-white/10 overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="border-white/20 hover:bg-white/5">
-                      <TableHead className="text-white/80">Dịch Vụ</TableHead>
-                      <TableHead className="text-white/80">Danh Mục</TableHead>
-                      <TableHead className="text-white/80">Giá</TableHead>
-                      <TableHead className="text-white/80">Thời Gian</TableHead>
-                      <TableHead className="text-white/80">Trạng Thái</TableHead>
-                      <TableHead className="text-white/80">Thao Tác</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {loading ? (
-                      <TableRow>
-                        <TableCell colSpan={6} className="text-center text-white/60 py-8">
-                          Đang tải dữ liệu...
-                        </TableCell>
-                      </TableRow>
-                    ) : services.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={6} className="text-center text-white/60 py-8">
-                          Không có dữ liệu dịch vụ
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      services.map((service) => (
-                        <TableRow key={service.id} className="border-white/10 hover:bg-white/5">
-                          <TableCell>
-                            <div>
-                              <p className="text-white font-medium">{service.name}</p>
-                              {service.description && (
-                                <p className="text-white/60 text-sm truncate max-w-64">{service.description}</p>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant="outline" className="glass-effect text-white border-white/20">
-                              {service.category}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-amber-300 font-semibold">
-                            {formatCurrency(service.price)}
-                          </TableCell>
-                          <TableCell className="text-white">
-                            {formatDuration(service.duration)}
-                          </TableCell>
-                          <TableCell>
-                            <Badge className={service.is_active ? 'bg-green-500/20 text-green-300 border-green-500/30' : 'bg-gray-500/20 text-gray-300 border-gray-500/30'}>
-                              {service.is_active ? 'Hoạt động' : 'Tạm dừng'}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="sm" className="text-white/60 hover:text-white hover:bg-white/10">
-                                  <MoreHorizontal className="w-4 h-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent className="glass-effect-strong border-white/20">
-                                <DropdownMenuLabel className="text-white">Thao tác</DropdownMenuLabel>
-                                <DropdownMenuSeparator className="bg-white/20" />
-                                <DropdownMenuItem className="text-white hover:bg-white/10 cursor-pointer">
-                                  <Eye className="w-4 h-4 mr-2" />
-                                  Xem chi tiết
-                                </DropdownMenuItem>
-                                <DropdownMenuItem 
-                                  className="text-white hover:bg-white/10 cursor-pointer"
-                                  onClick={() => openEditDialog(service)}
-                                >
-                                  <Edit className="w-4 h-4 mr-2" />
-                                  Chỉnh sửa
-                                </DropdownMenuItem>
-                                <DropdownMenuItem 
-                                  className="text-red-300 hover:bg-red-500/10 cursor-pointer"
-                                  onClick={() => handleDeleteService(service.id)}
-                                >
-                                  <Trash2 className="w-4 h-4 mr-2" />
-                                  Xóa
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Edit Dialog */}
-          <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-            <DialogContent className="glass-effect-strong border-white/20 max-w-2xl">
-              <DialogHeader>
-                <DialogTitle className="text-white">Chỉnh Sửa Dịch Vụ</DialogTitle>
-                <DialogDescription className="text-white/60">
-                  Cập nhật thông tin dịch vụ
-                </DialogDescription>
-              </DialogHeader>
-              <ServiceForm isEdit={true} />
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsEditDialogOpen(false)} className="glass-effect text-white border-white/20">
-                  Hủy
-                </Button>
-                <Button onClick={handleEditService} className="bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white border-0">
-                  Cập Nhật
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </main>
-      </div>
+          <DialogFooter>
+            <Button type="submit" onClick={handleEdit}>Cập nhật</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
-}
+};
+
+export default Services;
