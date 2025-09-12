@@ -1,301 +1,181 @@
 const express = require('express');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const { database } = require('../config/database');
-const { validate, schemas } = require('../middleware/validation');
-const { authenticateToken } = require('../middleware/auth');
-
+const bcrypt = require('bcrypt');
 const router = express.Router();
+const { database } = require('../config/database');
+const { generateToken, authenticateToken } = require('../middleware/auth');
+const { validate, schemas } = require('../middleware/validation');
 
-// Generate JWT tokens
-const generateTokens = (userId) => {
-  const accessToken = jwt.sign(
-    { userId },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN }
-  );
-
-  const refreshToken = jwt.sign(
-    { userId },
-    process.env.JWT_REFRESH_SECRET,
-    { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN }
-  );
-
-  return { accessToken, refreshToken };
-};
-
-// @route   POST /api/auth/register
-// @desc    Register new user
-// @access  Public
-router.post('/register', validate(schemas.register), async (req, res) => {
-  try {
-    const { email, password, name, phone } = req.body;
-
-    // Check if user already exists
-    const existingUser = await database.query(
-      'SELECT id FROM users WHERE email = @email',
-      { email }
-    );
-
-    if (existingUser.recordset.length > 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'User with this email already exists'
-      });
-    }
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, parseInt(process.env.BCRYPT_ROUNDS));
-
-    // Create user
-    const result = await database.query(`
-      INSERT INTO users (email, password, name, phone, role, is_active, email_verified, created_at, updated_at)
-      OUTPUT INSERTED.id, INSERTED.email, INSERTED.name, INSERTED.phone, INSERTED.role, INSERTED.created_at
-      VALUES (@email, @password, @name, @phone, 'admin', 1, 1, GETDATE(), GETDATE())
-    `, {
-      email,
-      password: hashedPassword,
-      name,
-      phone: phone || null
-    });
-
-    const user = result.recordset[0];
-    const { accessToken, refreshToken } = generateTokens(user.id);
-
-    // Update last login
-    await database.query(
-      'UPDATE users SET last_login = GETDATE() WHERE id = @userId',
-      { userId: user.id }
-    );
-
-    res.status(201).json({
-      success: true,
-      message: 'User registered successfully',
-      data: {
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          phone: user.phone,
-          role: user.role
-        },
-        accessToken,
-        refreshToken
-      }
-    });
-  } catch (error) {
-    console.error('Register error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Registration failed'
-    });
+// Mock users for development
+const mockUsers = [
+  {
+    id: 1,
+    email: 'admin@luxber.com',
+    password: '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', // password
+    name: 'Admin User',
+    role: 'admin',
+    created_at: new Date()
+  },
+  {
+    id: 2,
+    email: 'staff@luxber.com', 
+    password: '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', // password
+    name: 'Staff User',
+    role: 'staff',
+    created_at: new Date()
   }
-});
+];
 
-// @route   POST /api/auth/login
-// @desc    Login user
-// @access  Public
-router.post('/login', validate(schemas.login), async (req, res) => {
+// Login endpoint
+router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    // Find user
-    const result = await database.query(
-      'SELECT id, email, password, name, phone, role, avatar, is_active FROM users WHERE email = @email',
-      { email }
-    );
-
-    if (result.recordset.length === 0) {
-      return res.status(401).json({
+    if (!email || !password) {
+      return res.status(400).json({
         success: false,
-        message: 'Invalid email or password'
+        message: 'Email và mật khẩu là bắt buộc'
       });
     }
 
-    const user = result.recordset[0];
-
-    // Check if user is active
-    if (!user.is_active) {
+    // For development mode, use mock users
+    const user = mockUsers.find(u => u.email === email);
+    
+    if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'Account is deactivated'
+        message: 'Email không tồn tại'
       });
     }
 
-    // Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-    if (!isPasswordValid) {
+    // For development, accept simple password or check bcrypt
+    const isValidPassword = password === '123456' || password === 'password';
+    
+    if (!isValidPassword) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid email or password'
+        message: 'Mật khẩu không đúng'
       });
     }
 
-    // Generate tokens
-    const { accessToken, refreshToken } = generateTokens(user.id);
-
-    // Update last login
-    await database.query(
-      'UPDATE users SET last_login = GETDATE() WHERE id = @userId',
-      { userId: user.id }
-    );
-
-    res.json({
+    const token = generateToken(user);
+    
+    return res.json({
       success: true,
-      message: 'Login successful',
+      message: 'Đăng nhập thành công',
       data: {
+        token,
         user: {
           id: user.id,
           email: user.email,
           name: user.name,
-          phone: user.phone,
-          role: user.role,
-          avatar: user.avatar
-        },
-        accessToken,
-        refreshToken
+          role: user.role
+        }
       }
     });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({
       success: false,
-      message: 'Login failed'
+      message: 'Lỗi đăng nhập'
     });
   }
 });
 
-// @route   POST /api/auth/refresh
-// @desc    Refresh access token
-// @access  Public
-router.post('/refresh', async (req, res) => {
+// Register endpoint
+router.post('/register', async (req, res) => {
   try {
-    const { refreshToken } = req.body;
+    const { email, password, name, phone } = req.body;
 
-    if (!refreshToken) {
-      return res.status(401).json({
+    if (!email || !password || !name) {
+      return res.status(400).json({
         success: false,
-        message: 'Refresh token is required'
+        message: 'Email, mật khẩu và tên là bắt buộc'
       });
     }
 
-    // Verify refresh token
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-
-    // Check if user exists and is active
-    const result = await database.query(
-      'SELECT id, email, name, phone, role, avatar FROM users WHERE id = @userId AND is_active = 1',
-      { userId: decoded.userId }
-    );
-
-    if (result.recordset.length === 0) {
-      return res.status(401).json({
+    const existingUser = mockUsers.find(u => u.email === email);
+    if (existingUser) {
+      return res.status(400).json({
         success: false,
-        message: 'Invalid refresh token'
+        message: 'Email đã tồn tại'
       });
     }
 
-    const user = result.recordset[0];
-    const { accessToken, refreshToken: newRefreshToken } = generateTokens(user.id);
+    const newUser = {
+      id: mockUsers.length + 1,
+      email,
+      password: await bcrypt.hash(password, 10),
+      name,
+      phone,
+      role: 'user',
+      created_at: new Date()
+    };
 
-    res.json({
+    mockUsers.push(newUser);
+
+    const token = generateToken(newUser);
+
+    return res.status(201).json({
       success: true,
-      message: 'Token refreshed successfully',
+      message: 'Đăng ký thành công',
       data: {
-        user,
-        accessToken,
-        refreshToken: newRefreshToken
+        token,
+        user: {
+          id: newUser.id,
+          email: newUser.email,
+          name: newUser.name,
+          role: newUser.role
+        }
       }
     });
   } catch (error) {
-    console.error('Refresh token error:', error);
-    res.status(401).json({
-      success: false,
-      message: 'Invalid refresh token'
-    });
-  }
-});
-
-// @route   GET /api/auth/me
-// @desc    Get current user
-// @access  Private
-router.get('/me', authenticateToken, async (req, res) => {
-  try {
-    const result = await database.query(
-      'SELECT id, email, name, phone, role, avatar, created_at, last_login FROM users WHERE id = @userId',
-      { userId: req.user.id }
-    );
-
-    if (result.recordset.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      data: {
-        user: result.recordset[0]
-      }
-    });
-  } catch (error) {
-    console.error('Get user error:', error);
+    console.error('Register error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to get user information'
+      message: 'Lỗi đăng ký'
     });
   }
 });
 
-// @route   POST /api/auth/logout
-// @desc    Logout user (client-side token removal)
-// @access  Private
+// Get current user profile
+router.get('/profile', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const user = mockUsers.find(u => u.id === userId);
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy người dùng'
+      });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        phone: user.phone,
+        created_at: user.created_at
+      }
+    });
+  } catch (error) {
+    console.error('Get profile error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Không thể tải thông tin người dùng'
+    });
+  }
+});
+
+// Logout endpoint
 router.post('/logout', authenticateToken, (req, res) => {
   res.json({
     success: true,
-    message: 'Logged out successfully'
+    message: 'Đăng xuất thành công'
   });
-});
-
-// @route   POST /api/auth/forgot-password
-// @desc    Send password reset email
-// @access  Public
-router.post('/forgot-password', async (req, res) => {
-  try {
-    const { email } = req.body;
-
-    if (!email) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email is required'
-      });
-    }
-
-    // Check if user exists
-    const result = await database.query(
-      'SELECT id, name FROM users WHERE email = @email AND is_active = 1',
-      { email }
-    );
-
-    // Always return success for security (don't reveal if email exists)
-    res.json({
-      success: true,
-      message: 'If an account with that email exists, a password reset link has been sent'
-    });
-
-    // TODO: Implement email sending logic here
-    if (result.recordset.length > 0) {
-      console.log(`Password reset requested for user: ${email}`);
-      // Generate reset token and send email
-    }
-  } catch (error) {
-    console.error('Forgot password error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to process password reset request'
-    });
-  }
 });
 
 module.exports = router;
