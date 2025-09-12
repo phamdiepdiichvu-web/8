@@ -1,7 +1,7 @@
 // Authentication utilities for LuxBer Salon Management System
 // Updated to work with SQL Server backend
 
-import { authAPI } from './api';
+import { authAPI as apiAuth } from './api';
 
 export interface User {
   id: string;
@@ -47,7 +47,7 @@ export const isAuthenticated = (): boolean => {
 // Login function
 export const login = async (credentials: LoginCredentials): Promise<{ success: boolean; user?: User; message?: string }> => {
   try {
-    const response = await authAPI.login(credentials.email, credentials.password);
+    const response = await apiAuth.login(credentials.email, credentials.password);
     
     if (response.success) {
       return {
@@ -72,7 +72,7 @@ export const login = async (credentials: LoginCredentials): Promise<{ success: b
 // Register function
 export const register = async (userData: RegisterData): Promise<{ success: boolean; user?: User; message?: string }> => {
   try {
-    const response = await authAPI.register(userData);
+    const response = await apiAuth.register(userData);
     
     if (response.success) {
       return {
@@ -97,7 +97,7 @@ export const register = async (userData: RegisterData): Promise<{ success: boole
 // Logout function
 export const logout = async (): Promise<void> => {
   try {
-    await authAPI.logout();
+    await apiAuth.logout();
   } catch (error) {
     console.error('Logout error:', error);
   }
@@ -114,7 +114,7 @@ export const logout = async (): Promise<void> => {
 // Update user profile
 export const updateProfile = async (userData: { name: string; phone?: string }): Promise<{ success: boolean; user?: User; message?: string }> => {
   try {
-    const response = await authAPI.updateProfile(userData);
+    const response = await apiAuth.updateProfile(userData);
     
     if (response.success) {
       // Update user in localStorage
@@ -142,7 +142,7 @@ export const updateProfile = async (userData: { name: string; phone?: string }):
 // Change password
 export const changePassword = async (currentPassword: string, newPassword: string): Promise<{ success: boolean; message?: string }> => {
   try {
-    const response = await authAPI.changePassword(currentPassword, newPassword);
+    const response = await apiAuth.changePassword(currentPassword, newPassword);
     
     return {
       success: response.success,
@@ -160,7 +160,7 @@ export const changePassword = async (currentPassword: string, newPassword: strin
 // Forgot password
 export const forgotPassword = async (email: string): Promise<{ success: boolean; message?: string }> => {
   try {
-    const response = await authAPI.forgotPassword(email);
+    const response = await apiAuth.forgotPassword(email);
     
     return {
       success: response.success,
@@ -178,7 +178,7 @@ export const forgotPassword = async (email: string): Promise<{ success: boolean;
 // Refresh user data from server
 export const refreshUserData = async (): Promise<User | null> => {
   try {
-    const response = await authAPI.getCurrentUser();
+    const response = await apiAuth.getCurrentUser();
     
     if (response.success) {
       localStorage.setItem('user', JSON.stringify(response.data.user));
@@ -251,7 +251,7 @@ export const ensureValidToken = async (): Promise<boolean> => {
       }
       
       // The API layer will handle token refresh automatically
-      await authAPI.getCurrentUser();
+      await apiAuth.getCurrentUser();
       return true;
     } catch (error) {
       console.error('Token refresh failed:', error);
@@ -261,6 +261,28 @@ export const ensureValidToken = async (): Promise<boolean> => {
   }
   
   return true;
+};
+
+// Export authAPI for compatibility
+export const authAPI = apiAuth;
+
+// Token manager object for compatibility
+export const tokenManager = {
+  getCurrentUser,
+  isAuthenticated,
+  login,
+  register,
+  logout,
+  updateProfile,
+  changePassword,
+  forgotPassword,
+  refreshUserData,
+  hasRole,
+  isAdmin,
+  getUserDisplayName,
+  getUserInitials,
+  isTokenExpired,
+  ensureValidToken,
 };
 
 // Export all functions as default
@@ -280,4 +302,6 @@ export default {
   getUserInitials,
   isTokenExpired,
   ensureValidToken,
+  tokenManager,
+  authAPI,
 };

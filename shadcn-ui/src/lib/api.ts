@@ -98,6 +98,20 @@ export interface DashboardStats {
   }>;
 }
 
+export interface CreateBookingRequest {
+  customer_id: number;
+  staff_id: number;
+  service_id: number;
+  appointment_date: string;
+  notes?: string;
+  total_amount: number;
+}
+
+export interface PaginationParams {
+  page?: number;
+  limit?: number;
+}
+
 // Token management
 const getToken = (): string | null => {
   return localStorage.getItem('token');
@@ -431,7 +445,7 @@ export const bookingsAPI = {
     return result.data || result;
   },
 
-  async create(booking: Omit<Booking, 'id' | 'created_at' | 'updated_at'>): Promise<Booking> {
+  async create(booking: CreateBookingRequest): Promise<Booking> {
     const response = await fetch(`${API_BASE_URL}/bookings`, {
       method: 'POST',
       headers: getAuthHeaders(),
@@ -497,6 +511,17 @@ export const healthAPI = {
   },
 };
 
+// API Service object for compatibility
+export const apiService = {
+  auth: authAPI,
+  customers: customersAPI,
+  services: servicesAPI,
+  staff: staffAPI,
+  bookings: bookingsAPI,
+  dashboard: dashboardAPI,
+  health: healthAPI,
+};
+
 // Export all APIs
 export default {
   auth: authAPI,
@@ -506,4 +531,5 @@ export default {
   bookings: bookingsAPI,
   dashboard: dashboardAPI,
   health: healthAPI,
+  apiService,
 };
