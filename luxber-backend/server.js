@@ -7,6 +7,9 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 require('dotenv').config();
 
+// Import database
+const { database } = require('./config/database');
+
 // Import routes
 const authRoutes = require('./routes/auth');
 const customerRoutes = require('./routes/customers');
@@ -40,6 +43,7 @@ app.use(cors({
     process.env.FRONTEND_URL,
     'http://localhost:3000',
     'http://localhost:5173',
+    'http://localhost:5174',
     'https://i1qol-03c72f5415cc40238b346f0e3283cb88-preview.app.mgx.dev'
   ],
   credentials: true,
@@ -65,13 +69,21 @@ if (process.env.NODE_ENV === 'development') {
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Health check endpoint
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+  const dbStatus = database.isConnected() ? 'connected' : 'disconnected';
+  const dbTest = await database.testConnection();
+  
   res.json({
     success: true,
     message: 'LuxBer API is running',
     timestamp: new Date().toISOString(),
     version: '1.0.0',
-    database: 'disconnected - development mode'
+    database: {
+      status: dbStatus,
+      test: dbTest ? 'passed' : 'failed',
+      server: process.env.DB_SERVER,
+      database: process.env.DB_NAME
+    }
   });
 });
 
@@ -129,11 +141,19 @@ app.use((error, req, res, next) => {
   });
 });
 
-// Start server without database connection
+// Start server with database connection
 const startServer = async () => {
   try {
-    console.log('🚀 Starting LuxBer API Server in development mode...');
-    console.log('⚠️  Database connection skipped - using mock data');
+    console.log('🚀 Starting LuxBer API Server...');
+    
+    // Connect to database
+    await database.connect();
+    
+    // Test database connection
+    const testResult = await database.testConnection();
+    if (!testResult) {
+      console.warn('⚠️ Database test failed, but server will continue...');
+    }
     
     // Start server
     app.listen(PORT, () => {
@@ -143,7 +163,7 @@ const startServer = async () => {
 🌍 Environment: ${process.env.NODE_ENV || 'development'}
 🔗 Health Check: http://localhost:${PORT}/api/health
 📚 Frontend URL: ${process.env.FRONTEND_URL || 'http://localhost:3000'}
-⚠️  Database: Disconnected (Development Mode)
+🗄️  Database: ${database.isConnected() ? '✅ Connected' : '❌ Disconnected'}
       `);
     });
   } catch (error) {
@@ -151,6 +171,19 @@ const startServer = async () => {
     process.exit(1);
   }
 };
+
+// Graceful shutdown
+process.on('SIGINT', async () => {
+  console.log('\n🛑 Shutting down server...');
+  await database.disconnect();
+  process.exit(0);
+});
+
+process.on('SIGTERM', async () => {
+  console.log('\n🛑 Shutting down server...');
+  await database.disconnect();
+  process.exit(0);
+});
 
 startServer();
 

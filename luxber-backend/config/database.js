@@ -1,35 +1,25 @@
 const sql = require('mssql');
 require('dotenv').config();
 
-// Mock data for development
-const mockData = {
-  services: [
-    { id: 1, name: 'Cắt tóc nam', price: 150000, duration: 30, category: 'Hair', description: 'Cắt tóc nam chuyên nghiệp', is_active: true, created_at: new Date() },
-    { id: 2, name: 'Uốn tóc nữ', price: 800000, duration: 120, category: 'Hair', description: 'Uốn tóc nữ theo xu hướng', is_active: true, created_at: new Date() },
-    { id: 3, name: 'Nhuộm tóc', price: 600000, duration: 90, category: 'Hair', description: 'Nhuộm tóc màu thời trang', is_active: true, created_at: new Date() }
-  ],
-  staff: [
-    { id: 1, name: 'Nguyễn Văn A', email: 'a@luxber.com', phone: '0901234567', position: 'Senior Stylist', is_active: true, created_at: new Date() },
-    { id: 2, name: 'Trần Thị B', email: 'b@luxber.com', phone: '0901234568', position: 'Junior Stylist', is_active: true, created_at: new Date() },
-    { id: 3, name: 'Lê Văn C', email: 'c@luxber.com', phone: '0901234569', position: 'Colorist', is_active: true, created_at: new Date() }
-  ],
-  customers: [
-    { id: 1, name: 'Khách hàng 1', email: 'customer1@email.com', phone: '0987654321', address: 'Hà Nội', created_at: new Date() },
-    { id: 2, name: 'Khách hàng 2', email: 'customer2@email.com', phone: '0987654322', address: 'TP.HCM', created_at: new Date() }
-  ],
-  bookings: [
-    { 
-      id: 1, 
-      customer_id: 1, 
-      service_id: 1, 
-      staff_id: 1, 
-      booking_date: new Date(Date.now() + 86400000), 
-      booking_time: '10:00', 
-      status: 'confirmed',
-      notes: 'Khách hàng VIP',
-      created_at: new Date()
-    }
-  ]
+// Database configuration
+const config = {
+  server: process.env.DB_SERVER || 'localhost',
+  port: parseInt(process.env.DB_PORT) || 1433,
+  user: process.env.DB_USER || 'sa',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'luxber_salon1',
+  options: {
+    encrypt: false, // Use true for Azure SQL
+    trustServerCertificate: true, // Use true for self-signed certificates
+    enableArithAbort: true,
+    connectionTimeout: 30000,
+    requestTimeout: 30000
+  },
+  pool: {
+    max: 10,
+    min: 0,
+    idleTimeoutMillis: 30000
+  }
 };
 
 class Database {
@@ -40,55 +30,27 @@ class Database {
 
   async connect() {
     try {
-      console.log('Database connection skipped for development mode...');
+      console.log('🔗 Connecting to SQL Server database...');
+      console.log(`📍 Server: ${config.server}:${config.port}`);
+      console.log(`📊 Database: ${config.database}`);
+      
+      this.pool = await sql.connect(config);
       this.connected = true;
+      
+      console.log('✅ Database connected successfully!');
       return true;
     } catch (error) {
-      console.error('Database connection failed:', error.message);
+      console.error('❌ Database connection failed:', error.message);
+      this.connected = false;
       throw error;
     }
   }
 
   async getConnection() {
-    return {
-      request: () => ({
-        input: function(name, value) {
-          this.params = this.params || {};
-          this.params[name] = value;
-          return this;
-        },
-        query: async function(sql) {
-          // Mock query responses based on SQL
-          if (sql.includes('SELECT') && sql.includes('services')) {
-            return { recordset: mockData.services, rowsAffected: [mockData.services.length] };
-          }
-          if (sql.includes('SELECT') && sql.includes('staff')) {
-            return { recordset: mockData.staff, rowsAffected: [mockData.staff.length] };
-          }
-          if (sql.includes('SELECT') && sql.includes('customers')) {
-            return { recordset: mockData.customers, rowsAffected: [mockData.customers.length] };
-          }
-          if (sql.includes('SELECT') && sql.includes('bookings')) {
-            return { recordset: mockData.bookings, rowsAffected: [mockData.bookings.length] };
-          }
-          if (sql.includes('INSERT') && sql.includes('services')) {
-            const newService = {
-              id: mockData.services.length + 1,
-              name: this.params?.name || 'New Service',
-              price: this.params?.price || 100000,
-              duration: this.params?.duration || 60,
-              category: this.params?.category || 'Hair',
-              description: this.params?.description || '',
-              is_active: true,
-              created_at: new Date()
-            };
-            mockData.services.push(newService);
-            return { recordset: [newService], rowsAffected: [1] };
-          }
-          return { recordset: [], rowsAffected: [0] };
-        }
-      })
-    };
+    if (!this.connected || !this.pool) {
+      await this.connect();
+    }
+    return this.pool;
   }
 
   async query(queryString, params = {}) {
@@ -101,7 +63,8 @@ class Database {
         request.input(key, params[key]);
       });
 
-      return await request.query(queryString);
+      const result = await request.query(queryString);
+      return result;
     } catch (error) {
       console.error('Database query error:', error.message);
       throw error;
@@ -112,12 +75,24 @@ class Database {
     if (this.pool) {
       await this.pool.close();
       this.connected = false;
-      console.log('Database connection closed');
+      console.log('🔌 Database connection closed');
     }
   }
 
   isConnected() {
     return this.connected;
+  }
+
+  // Test database connection
+  async testConnection() {
+    try {
+      const result = await this.query('SELECT 1 as test');
+      console.log('✅ Database test query successful');
+      return true;
+    } catch (error) {
+      console.error('❌ Database test query failed:', error.message);
+      return false;
+    }
   }
 }
 
@@ -125,5 +100,6 @@ const database = new Database();
 
 module.exports = {
   database,
-  sql
+  sql,
+  config
 };
