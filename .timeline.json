@@ -1,5 +1,5 @@
 {
-  "timeline_index": 159,
+  "timeline_index": 161,
   "planner": {},
   "gallery_last_file": {},
   "timeline_status": {
@@ -160,7 +160,9 @@
     "156": 1,
     "158": 1,
     "157": 1,
-    "159": 1
+    "159": 1,
+    "160": 1,
+    "161": 1
   },
   "preview_servers": {},
   "preview_server": {
@@ -169,5 +171,5 @@
     "config_path": ".mgx/config.yaml",
     "timeline_index": 1
   },
-  "last_build_failed": false
+  "last_build_failed": true
 }
