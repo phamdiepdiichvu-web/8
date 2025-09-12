@@ -82,6 +82,22 @@ export interface ApiResponse<T> {
   };
 }
 
+export interface DashboardStats {
+  totalCustomers: number;
+  totalBookings: number;
+  totalRevenue: number;
+  totalServices: number;
+  recentBookings: Booking[];
+  monthlyRevenue: Array<{
+    month: string;
+    revenue: number;
+  }>;
+  topServices: Array<{
+    name: string;
+    bookings: number;
+  }>;
+}
+
 // Token management
 const getToken = (): string | null => {
   return localStorage.getItem('token');
@@ -461,7 +477,7 @@ export const bookingsAPI = {
 
 // Dashboard API
 export const dashboardAPI = {
-  async getStats(): Promise<any> {
+  async getStats(): Promise<DashboardStats> {
     const response = await fetch(`${API_BASE_URL}/dashboard/stats`, {
       headers: getAuthHeaders(),
     });
