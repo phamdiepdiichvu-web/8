@@ -104,6 +104,7 @@ const schemas = {
     price: Joi.number().positive().required(),
     duration: Joi.number().integer().positive().required(),
     category: Joi.string().min(2).max(100).required(),
+    image_url: Joi.string().uri().optional(),
     is_active: Joi.boolean().optional()
   }),
 
@@ -113,6 +114,7 @@ const schemas = {
     price: Joi.number().positive().optional(),
     duration: Joi.number().integer().positive().optional(),
     category: Joi.string().min(2).max(100).optional(),
+    image_url: Joi.string().uri().optional(),
     is_active: Joi.boolean().optional()
   }),
 
@@ -124,7 +126,8 @@ const schemas = {
     position: Joi.string().min(2).max(100).required(),
     salary: Joi.number().positive().optional(),
     hire_date: Joi.date().required(),
-    skills: Joi.array().items(Joi.string()).optional()
+    avatar: Joi.string().uri().optional(),
+    skills: Joi.string().optional()
   }),
 
   updateStaff: Joi.object({
@@ -134,7 +137,8 @@ const schemas = {
     position: Joi.string().min(2).max(100).optional(),
     salary: Joi.number().positive().optional(),
     hire_date: Joi.date().optional(),
-    skills: Joi.array().items(Joi.string()).optional(),
+    avatar: Joi.string().uri().optional(),
+    skills: Joi.string().optional(),
     is_active: Joi.boolean().optional()
   }),
 
@@ -173,9 +177,19 @@ const schemas = {
   })
 };
 
+// Specific validation middleware functions
+const validateCustomer = validate(schemas.createCustomer);
+const validateService = validate(schemas.createService);
+const validateStaff = validate(schemas.createStaff);
+const validateBooking = validate(schemas.createBooking);
+
 module.exports = {
   validate,
   validateQuery,
   validateParams,
-  schemas
+  schemas,
+  validateCustomer,
+  validateService,
+  validateStaff,
+  validateBooking
 };
