@@ -15,7 +15,7 @@ import {
   Edit,
   Trash2
 } from 'lucide-react';
-import { authAPI, servicesAPI, staffAPI, customersAPI, bookingsAPI, dashboardAPI } from '@/lib/api';
+import apiClient from '@/lib/api';
 
 // Types from backend
 interface Service {
@@ -91,20 +91,20 @@ const Dashboard: React.FC = () => {
       setLoading(true);
       setError(null);
 
-      // Load all data from backend APIs
-      const [servicesData, staffData, customersData, bookingsData, statsData] = await Promise.all([
-        servicesAPI.getAll(),
-        staffAPI.getAll(),
-        customersAPI.getAll(),
-        bookingsAPI.getAll(),
-        dashboardAPI.getStats()
+      // Load all data from backend APIs using apiClient
+      const [servicesRes, staffRes, customersRes, bookingsRes, statsRes] = await Promise.all([
+        apiClient.getServices(),
+        apiClient.getStaff(),
+        apiClient.getCustomers(1, 100),
+        apiClient.getBookings(1, 100),
+        apiClient.getDashboardStats()
       ]);
 
-      setServices(servicesData);
-      setStaff(staffData);
-      setCustomers(customersData);
-      setBookings(bookingsData);
-      setDashboardStats(statsData);
+      if (servicesRes.success) setServices(servicesRes.data);
+      if (staffRes.success) setStaff(staffRes.data);
+      if (customersRes.success) setCustomers(customersRes.data.data);
+      if (bookingsRes.success) setBookings(bookingsRes.data.bookings);
+      if (statsRes.success) setDashboardStats(statsRes.data);
 
     } catch (err) {
       setError('Không thể tải dữ liệu từ server');
@@ -124,8 +124,10 @@ const Dashboard: React.FC = () => {
         category: 'Hair'
       };
 
-      const createdService = await servicesAPI.create(newService);
-      setServices([...services, createdService]);
+      const response = await apiClient.createService(newService);
+      if (response.success) {
+        setServices([...services, response.data]);
+      }
     } catch (err) {
       console.error('Create service error:', err);
     }
@@ -140,8 +142,10 @@ const Dashboard: React.FC = () => {
         position: 'Stylist'
       };
 
-      const createdStaff = await staffAPI.create(newStaff);
-      setStaff([...staff, createdStaff]);
+      const response = await apiClient.createStaff(newStaff);
+      if (response.success) {
+        setStaff([...staff, response.data]);
+      }
     } catch (err) {
       console.error('Create staff error:', err);
     }
@@ -156,8 +160,10 @@ const Dashboard: React.FC = () => {
         address: 'Địa chỉ khách hàng'
       };
 
-      const createdCustomer = await customersAPI.create(newCustomer);
-      setCustomers([...customers, createdCustomer]);
+      const response = await apiClient.createCustomer(newCustomer);
+      if (response.success) {
+        setCustomers([...customers, response.data]);
+      }
     } catch (err) {
       console.error('Create customer error:', err);
     }
