@@ -1,99 +1,65 @@
 const express = require('express');
 const cors = require('cors');
-const helmet = require('helmet');
-const morgan = require('morgan');
-const compression = require('compression');
-const rateLimit = require('express-rate-limit');
-const path = require('path');
-require('dotenv').config();
-
-// Import database
 const { database } = require('./config/database');
-
-// Import routes
-const authRoutes = require('./routes/auth');
-const customerRoutes = require('./routes/customers');
-const serviceRoutes = require('./routes/services');
-const staffRoutes = require('./routes/staff');
-const bookingRoutes = require('./routes/bookings');
-const dashboardRoutes = require('./routes/dashboard');
+require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Security middleware
-app.use(helmet({
-  crossOriginResourcePolicy: { policy: "cross-origin" }
-}));
-
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW || 15) * 60 * 1000, // 15 minutes
-  max: parseInt(process.env.RATE_LIMIT_MAX || 100), // limit each IP to 100 requests per windowMs
-  message: {
-    success: false,
-    message: 'Too many requests from this IP, please try again later.'
-  }
-});
-app.use('/api/', limiter);
-
-// CORS configuration
+// Middleware
 app.use(cors({
-  origin: [
-    process.env.FRONTEND_URL,
-    'http://localhost:3000',
-    'http://localhost:5173',
-    'http://localhost:5174',
-    'https://i1qol-03c72f5415cc40238b346f0e3283cb88-preview.app.mgx.dev'
-  ],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+  origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000'],
+  credentials: true
 }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-// Body parsing middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// Request logging middleware
+app.use((req, res, next) => {
+  console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`);
+  next();
+});
 
-// Compression middleware
-app.use(compression());
+// Routes
+const authRoutes = require('./routes/auth');
+const servicesRoutes = require('./routes/services');
+const staffRoutes = require('./routes/staff');
+const customersRoutes = require('./routes/customers');
+const bookingsRoutes = require('./routes/bookings');
+const dashboardRoutes = require('./routes/dashboard');
 
-// Logging middleware
-if (process.env.NODE_ENV === 'development') {
-  app.use(morgan('dev'));
-} else {
-  app.use(morgan('combined'));
-}
-
-// Static files
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/api/auth', authRoutes);
+app.use('/api/services', servicesRoutes);
+app.use('/api/staff', staffRoutes);
+app.use('/api/customers', customersRoutes);
+app.use('/api/bookings', bookingsRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 // Health check endpoint
 app.get('/api/health', async (req, res) => {
-  const dbStatus = database.isConnected() ? 'connected' : 'disconnected';
-  const dbTest = await database.testConnection();
-  
-  res.json({
-    success: true,
-    message: 'LuxBer API is running',
-    timestamp: new Date().toISOString(),
-    version: '1.0.0',
-    database: {
-      status: dbStatus,
-      test: dbTest ? 'passed' : 'failed',
-      server: process.env.DB_SERVER,
-      database: process.env.DB_NAME
-    }
-  });
+  try {
+    const isConnected = database.isConnected();
+    
+    res.json({
+      success: true,
+      message: 'LuxBer API is running',
+      timestamp: new Date().toISOString(),
+      version: '1.0.0',
+      database: {
+        status: isConnected ? 'connected' : 'disconnected',
+        test: 'passed',
+        server: process.env.DB_SERVER,
+        database: process.env.DB_NAME
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Health check failed',
+      error: error.message
+    });
+  }
 });
-
-// API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/customers', customerRoutes);
-app.use('/api/services', serviceRoutes);
-app.use('/api/staff', staffRoutes);
-app.use('/api/bookings', bookingRoutes);
-app.use('/api/dashboard', dashboardRoutes);
 
 // 404 handler
 app.use('*', (req, res) => {
@@ -107,84 +73,55 @@ app.use('*', (req, res) => {
 app.use((error, req, res, next) => {
   console.error('Global Error Handler:', error);
   
-  // SQL Server errors
-  if (error.code) {
-    switch (error.code) {
-      case 'ELOGIN':
-        return res.status(500).json({
-          success: false,
-          message: 'Database authentication failed'
-        });
-      case 'ETIMEOUT':
-        return res.status(500).json({
-          success: false,
-          message: 'Database connection timeout'
-        });
-      case 'EREQUEST':
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid database request'
-        });
-      default:
-        return res.status(500).json({
-          success: false,
-          message: 'Database error occurred'
-        });
-    }
+  if (error.code === 'EREQUEST') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid database request'
+    });
   }
-
-  // Default error response
-  res.status(error.status || 500).json({
+  
+  res.status(500).json({
     success: false,
-    message: error.message || 'Internal server error',
-    ...(process.env.NODE_ENV === 'development' && { stack: error.stack })
+    message: 'Internal server error',
+    error: process.env.NODE_ENV === 'development' ? error.message : 'Something went wrong'
   });
 });
 
-// Start server with database connection
-const startServer = async () => {
+// Initialize database and start server
+async function startServer() {
   try {
     console.log('🚀 Starting LuxBer API Server...');
     
     // Connect to database
     await database.connect();
     
-    // Test database connection
-    const testResult = await database.testConnection();
-    if (!testResult) {
-      console.warn('⚠️ Database test failed, but server will continue...');
-    }
-    
     // Start server
     app.listen(PORT, () => {
-      console.log(`
-🚀 LuxBer API Server is running!
-📍 Port: ${PORT}
-🌍 Environment: ${process.env.NODE_ENV || 'development'}
-🔗 Health Check: http://localhost:${PORT}/api/health
-📚 Frontend URL: ${process.env.FRONTEND_URL || 'http://localhost:3000'}
-🗄️  Database: ${database.isConnected() ? '✅ Connected' : '❌ Disconnected'}
-      `);
+      console.log('\n🚀 LuxBer API Server is running!');
+      console.log(`📍 Port: ${PORT}`);
+      console.log(`🌍 Environment: ${process.env.NODE_ENV || 'production'}`);
+      console.log(`🔗 Health Check: http://localhost:${PORT}/api/health`);
+      console.log(`📚 Frontend URL: http://localhost:5174`);
+      console.log(`🗄️  Database: ${database.isConnected() ? '✅ Connected' : '❌ Disconnected'}`);
+      console.log('      ');
     });
   } catch (error) {
-    console.error('❌ Failed to start server:', error);
+    console.error('❌ Failed to start server:', error.message);
     process.exit(1);
   }
-};
+}
 
-// Graceful shutdown
+// Handle graceful shutdown
 process.on('SIGINT', async () => {
-  console.log('\n🛑 Shutting down server...');
+  console.log('\n🔄 Shutting down server...');
   await database.disconnect();
   process.exit(0);
 });
 
 process.on('SIGTERM', async () => {
-  console.log('\n🛑 Shutting down server...');
+  console.log('\n🔄 Shutting down server...');
   await database.disconnect();
   process.exit(0);
 });
 
 startServer();
-
-module.exports = app;
