@@ -1,48 +1,6 @@
 const API_BASE_URL = 'http://localhost:5000/api';
 
-// Types matching backend response format
-export interface Customer {
-  id: number;
-  name: string;
-  email: string;
-  phone: string;
-  address?: string;
-  created_at: string;
-}
-
-export interface Service {
-  id: number;
-  name: string;
-  description: string;
-  price: number;
-  duration: number;
-  category: string;
-  is_active: boolean;
-  created_at: string;
-}
-
-export interface Staff {
-  id: number;
-  name: string;
-  email: string;
-  phone: string;
-  position: string;
-  is_active: boolean;
-  created_at: string;
-}
-
-export interface Booking {
-  id: number;
-  customer_id: number;
-  staff_id: number;
-  service_id: number;
-  booking_date: string;
-  booking_time: string;
-  status: string;
-  notes?: string;
-  created_at: string;
-}
-
+// Types matching backend response format exactly
 export interface User {
   id: number;
   name: string;
@@ -50,55 +8,121 @@ export interface User {
   role: string;
 }
 
-export interface AuthResponse {
-  success: boolean;
-  message: string;
-  data: {
-    token: string;
-    user: User;
-  };
+export interface Service {
+  id: number;
+  name: string;
+  description?: string;
+  price: number;
+  duration: number;
+  category: string;
+  image_url?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
-// Backend API response formats
-export interface BackendResponse<T> {
+export interface Staff {
+  id: number;
+  name: string;
+  email: string;
+  phone?: string;
+  position: string;
+  salary?: number;
+  hire_date?: string;
+  avatar?: string;
+  skills?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Customer {
+  id: number;
+  name: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  date_of_birth?: string;
+  gender?: string;
+  notes?: string;
+  total_visits: number;
+  total_spent: number;
+  last_visit?: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Booking {
+  id: number;
+  customer_id: number;
+  service_id: number;
+  staff_id: number;
+  appointment_date: string;
+  appointment_time: string;
+  status: string;
+  notes?: string;
+  total_amount: number;
+  payment_status: string;
+  created_at: string;
+  updated_at: string;
+  customer_name?: string;
+  service_name?: string;
+  staff_name?: string;
+}
+
+// Backend response interfaces
+interface BackendResponse<T> {
   success: boolean;
-  data: T;
   message?: string;
+  data?: T;
 }
 
-export interface BackendListResponse<T> {
+interface BackendListResponse<T> {
   success: boolean;
-  data: T[];
+  data?: T[];
   pagination?: {
     page: number;
     limit: number;
-    pages: number | null;
+    total: number;
+    pages: number;
   };
 }
 
-export interface BackendCustomersResponse {
+interface BackendCustomersResponse {
   success: boolean;
-  data: {
+  data?: {
     data: Customer[];
     pagination: {
       page: number;
       limit: number;
-      totalPages: number | null;
+      total: number;
+      totalPages: number;
     };
   };
 }
 
-export interface BackendBookingsResponse {
+interface BackendBookingsResponse {
   success: boolean;
-  data: {
-    bookings: any[]; // Backend returns services data incorrectly for bookings
+  data?: {
+    bookings: Booking[];
     pagination: {
       current_page: number;
       per_page: number;
-      total_pages: number | null;
+      total_items: number;
+      total_pages: number;
       has_next: boolean;
       has_prev: boolean;
     };
+  };
+}
+
+interface AuthResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    token: string;
+    user: User;
   };
 }
 
@@ -125,9 +149,9 @@ const getAuthHeaders = () => {
   };
 };
 
-// Auth functions
+// Auth API
 export const authAPI = {
-  async login(email: string, password: string): Promise<AuthResponse> {
+  async login(email: string, password: string): Promise<{ token: string; user: User }> {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: {
@@ -141,18 +165,18 @@ export const authAPI = {
       throw new Error(error.message || 'Đăng nhập thất bại');
     }
 
-    const data = await response.json();
+    const result: AuthResponse = await response.json();
     
-    // Store token and user in localStorage
-    if (data.success && data.data.token) {
-      setToken(data.data.token);
-      localStorage.setItem('user', JSON.stringify(data.data.user));
+    if (result.success && result.data) {
+      setToken(result.data.token);
+      localStorage.setItem('user', JSON.stringify(result.data.user));
+      return result.data;
     }
     
-    return data;
+    throw new Error(result.message || 'Đăng nhập thất bại');
   },
 
-  async register(name: string, email: string, password: string): Promise<AuthResponse> {
+  async register(name: string, email: string, password: string): Promise<{ token: string; user: User }> {
     const response = await fetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
       headers: {
@@ -166,15 +190,15 @@ export const authAPI = {
       throw new Error(error.message || 'Đăng ký thất bại');
     }
 
-    const data = await response.json();
+    const result: AuthResponse = await response.json();
     
-    // Store token and user in localStorage
-    if (data.success && data.data.token) {
-      setToken(data.data.token);
-      localStorage.setItem('user', JSON.stringify(data.data.user));
+    if (result.success && result.data) {
+      setToken(result.data.token);
+      localStorage.setItem('user', JSON.stringify(result.data.user));
+      return result.data;
     }
     
-    return data;
+    throw new Error(result.message || 'Đăng ký thất bại');
   },
 
   logout() {
@@ -203,11 +227,15 @@ export const servicesAPI = {
     });
 
     if (!response.ok) {
+      if (response.status === 401) {
+        clearToken();
+        throw new Error('Phiên đăng nhập đã hết hạn');
+      }
       throw new Error('Không thể tải danh sách dịch vụ');
     }
 
     const result: BackendListResponse<Service> = await response.json();
-    return result.success ? result.data : [];
+    return result.success && result.data ? result.data : [];
   },
 
   async create(service: {
@@ -215,7 +243,7 @@ export const servicesAPI = {
     price: number;
     duration: number;
     category: string;
-    description: string;
+    description?: string;
   }): Promise<Service> {
     const response = await fetch(`${API_BASE_URL}/services`, {
       method: 'POST',
@@ -229,7 +257,10 @@ export const servicesAPI = {
     }
 
     const result: BackendResponse<Service> = await response.json();
-    return result.data;
+    if (result.success && result.data) {
+      return result.data;
+    }
+    throw new Error(result.message || 'Không thể tạo dịch vụ');
   },
 
   async update(id: number, service: Partial<Service>): Promise<Service> {
@@ -245,7 +276,10 @@ export const servicesAPI = {
     }
 
     const result: BackendResponse<Service> = await response.json();
-    return result.data;
+    if (result.success && result.data) {
+      return result.data;
+    }
+    throw new Error(result.message || 'Không thể cập nhật dịch vụ');
   },
 
   async delete(id: number): Promise<void> {
@@ -258,6 +292,11 @@ export const servicesAPI = {
       const error = await response.json();
       throw new Error(error.message || 'Không thể xóa dịch vụ');
     }
+
+    const result: BackendResponse<any> = await response.json();
+    if (!result.success) {
+      throw new Error(result.message || 'Không thể xóa dịch vụ');
+    }
   },
 };
 
@@ -269,11 +308,15 @@ export const staffAPI = {
     });
 
     if (!response.ok) {
+      if (response.status === 401) {
+        clearToken();
+        throw new Error('Phiên đăng nhập đã hết hạn');
+      }
       throw new Error('Không thể tải danh sách nhân viên');
     }
 
     const result: BackendListResponse<Staff> = await response.json();
-    return result.success ? result.data : [];
+    return result.success && result.data ? result.data : [];
   },
 
   async create(staff: {
@@ -281,6 +324,8 @@ export const staffAPI = {
     email: string;
     phone: string;
     position: string;
+    salary?: number;
+    hire_date?: string;
   }): Promise<Staff> {
     const response = await fetch(`${API_BASE_URL}/staff`, {
       method: 'POST',
@@ -294,7 +339,10 @@ export const staffAPI = {
     }
 
     const result: BackendResponse<Staff> = await response.json();
-    return result.data;
+    if (result.success && result.data) {
+      return result.data;
+    }
+    throw new Error(result.message || 'Không thể tạo nhân viên');
   },
 
   async update(id: number, staff: Partial<Staff>): Promise<Staff> {
@@ -310,7 +358,10 @@ export const staffAPI = {
     }
 
     const result: BackendResponse<Staff> = await response.json();
-    return result.data;
+    if (result.success && result.data) {
+      return result.data;
+    }
+    throw new Error(result.message || 'Không thể cập nhật nhân viên');
   },
 
   async delete(id: number): Promise<void> {
@@ -323,6 +374,11 @@ export const staffAPI = {
       const error = await response.json();
       throw new Error(error.message || 'Không thể xóa nhân viên');
     }
+
+    const result: BackendResponse<any> = await response.json();
+    if (!result.success) {
+      throw new Error(result.message || 'Không thể xóa nhân viên');
+    }
   },
 };
 
@@ -334,18 +390,25 @@ export const customersAPI = {
     });
 
     if (!response.ok) {
+      if (response.status === 401) {
+        clearToken();
+        throw new Error('Phiên đăng nhập đã hết hạn');
+      }
       throw new Error('Không thể tải danh sách khách hàng');
     }
 
     const result: BackendCustomersResponse = await response.json();
-    return result.success ? result.data.data : [];
+    return result.success && result.data ? result.data.data : [];
   },
 
   async create(customer: {
     name: string;
-    email: string;
+    email?: string;
     phone: string;
-    address: string;
+    address?: string;
+    date_of_birth?: string;
+    gender?: string;
+    notes?: string;
   }): Promise<Customer> {
     const response = await fetch(`${API_BASE_URL}/customers`, {
       method: 'POST',
@@ -359,7 +422,10 @@ export const customersAPI = {
     }
 
     const result: BackendResponse<Customer> = await response.json();
-    return result.data;
+    if (result.success && result.data) {
+      return result.data;
+    }
+    throw new Error(result.message || 'Không thể tạo khách hàng');
   },
 
   async update(id: number, customer: Partial<Customer>): Promise<Customer> {
@@ -375,7 +441,10 @@ export const customersAPI = {
     }
 
     const result: BackendResponse<Customer> = await response.json();
-    return result.data;
+    if (result.success && result.data) {
+      return result.data;
+    }
+    throw new Error(result.message || 'Không thể cập nhật khách hàng');
   },
 
   async delete(id: number): Promise<void> {
@@ -388,6 +457,11 @@ export const customersAPI = {
       const error = await response.json();
       throw new Error(error.message || 'Không thể xóa khách hàng');
     }
+
+    const result: BackendResponse<any> = await response.json();
+    if (!result.success) {
+      throw new Error(result.message || 'Không thể xóa khách hàng');
+    }
   },
 };
 
@@ -399,20 +473,23 @@ export const bookingsAPI = {
     });
 
     if (!response.ok) {
+      if (response.status === 401) {
+        clearToken();
+        throw new Error('Phiên đăng nhập đã hết hạn');
+      }
       throw new Error('Không thể tải danh sách đặt lịch');
     }
 
     const result: BackendBookingsResponse = await response.json();
-    // Backend currently returns services data for bookings endpoint, so we'll return empty array for now
-    return [];
+    return result.success && result.data ? result.data.bookings : [];
   },
 
   async create(booking: {
     customer_id: number;
     service_id: number;
     staff_id: number;
-    booking_date: string;
-    booking_time: string;
+    appointment_date: string;
+    appointment_time: string;
     notes?: string;
   }): Promise<Booking> {
     const response = await fetch(`${API_BASE_URL}/bookings`, {
@@ -426,8 +503,11 @@ export const bookingsAPI = {
       throw new Error(error.message || 'Không thể tạo đặt lịch');
     }
 
-    const result: BackendResponse<Booking> = await response.json();
-    return result.data;
+    const result: BackendResponse<{ booking: Booking }> = await response.json();
+    if (result.success && result.data) {
+      return result.data.booking;
+    }
+    throw new Error(result.message || 'Không thể tạo đặt lịch');
   },
 
   async update(id: number, booking: Partial<Booking>): Promise<Booking> {
@@ -442,8 +522,11 @@ export const bookingsAPI = {
       throw new Error(error.message || 'Không thể cập nhật đặt lịch');
     }
 
-    const result: BackendResponse<Booking> = await response.json();
-    return result.data;
+    const result: BackendResponse<{ booking: Booking }> = await response.json();
+    if (result.success && result.data) {
+      return result.data.booking;
+    }
+    throw new Error(result.message || 'Không thể cập nhật đặt lịch');
   },
 
   async delete(id: number): Promise<void> {
@@ -456,29 +539,43 @@ export const bookingsAPI = {
       const error = await response.json();
       throw new Error(error.message || 'Không thể xóa đặt lịch');
     }
+
+    const result: BackendResponse<any> = await response.json();
+    if (!result.success) {
+      throw new Error(result.message || 'Không thể xóa đặt lịch');
+    }
   },
 };
 
-// Dashboard API (mock for now since backend doesn't have this endpoint)
+// Dashboard API
 export const dashboardAPI = {
   async getStats() {
-    // Return mock data since backend doesn't have dashboard endpoint yet
+    try {
+      const response = await fetch(`${API_BASE_URL}/bookings/stats/overview`, {
+        headers: getAuthHeaders(),
+      });
+
+      if (response.ok) {
+        const result: BackendResponse<any> = await response.json();
+        return result.success && result.data ? result.data : null;
+      }
+    } catch (error) {
+      console.warn('Dashboard stats not available, using mock data');
+    }
+
+    // Return mock data as fallback
     return {
-      totalCustomers: 2,
-      totalBookings: 1,
-      totalRevenue: 1500000,
-      totalServices: 3,
-      recentBookings: [],
-      monthlyRevenue: [
-        { month: 'Jan', revenue: 500000 },
-        { month: 'Feb', revenue: 750000 },
-        { month: 'Mar', revenue: 1000000 },
-      ],
-      topServices: [
-        { name: 'Cắt tóc nam', bookings: 15 },
-        { name: 'Uốn tóc nữ', bookings: 8 },
-        { name: 'Nhuộm tóc', bookings: 5 },
-      ],
+      stats: {
+        total_bookings: 0,
+        pending_bookings: 0,
+        confirmed_bookings: 0,
+        completed_bookings: 0,
+        cancelled_bookings: 0,
+        today_bookings: 0,
+        total_revenue: 0,
+        average_booking_value: 0,
+      },
+      upcoming_bookings: [],
     };
   },
 };
@@ -486,11 +583,12 @@ export const dashboardAPI = {
 // Health check
 export const healthAPI = {
   check: async () => {
-    return await fetch(`${API_BASE_URL}/health`).then(res => res.json());
+    const response = await fetch(`${API_BASE_URL}/health`);
+    return await response.json();
   },
 };
 
-// Create apiService for backward compatibility
+// Backward compatibility
 export const apiService = {
   auth: authAPI,
   customers: customersAPI,
@@ -502,7 +600,7 @@ export const apiService = {
 };
 
 // Default export
-const api = {
+export default {
   auth: authAPI,
   customers: customersAPI,
   services: servicesAPI,
@@ -512,5 +610,3 @@ const api = {
   health: healthAPI,
   apiService,
 };
-
-export default api;
