@@ -1,51 +1,81 @@
+# Dependencies
 node_modules/
-dist/
-build/
-out/
-bin/
-obj/
-*.o
-*.exe
-*.log
-logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment variables
 .env
 .env.local
-.env.production
-.env.development
-env/
-venv/
-ENV/
-.DS_Store
-.idea/
-*.iml
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# IDE
 .vscode/
-.vscode/extensions.json
-.temp/
-*.tmp
-coverage/
-CMakeFiles/
-CMakeCache.txt
-yarn-error.log
-npm-debug.log
-*~
-*.bak
+.idea/
 *.swp
+*.swo
+
+# OS
+.DS_Store
 Thumbs.db
-ehthumbs.db
-Desktop.ini
-*.local
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-.sass-cache/
-.vite_opt_cache/
-test-results/
-*.coverage
-*.lcov
-*.user
-*.code-workspace
-pnpm-lock.yaml
-*.pyc
-__pycache__
+
+# Logs
+logs
+*.log
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage directory used by tools like istanbul
+coverage/
+
+# Dependency directories
+jspm_packages/
+
+# Optional npm cache directory
+.npm
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# dotenv environment variables file
+.env
+
+# parcel-bundler cache (https://parceljs.org/)
+.cache
+.parcel-cache
+
+# next.js build output
+.next
+
+# nuxt.js build output
+.nuxt
+
+# vuepress build output
+.vuepress/dist
+
+# Serverless directories
+.serverless
+
+# FuseBox cache
+.fusebox/
+
+# DynamoDB Local files
+.dynamodb/
