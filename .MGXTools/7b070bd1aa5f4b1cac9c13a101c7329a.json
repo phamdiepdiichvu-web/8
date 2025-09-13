@@ -44,7 +44,7 @@
         },
         "03": {
             "tab_id": "03",
-            "cwd": "/workspace/luxber-backend",
+            "cwd": "/workspace/shadcn-ui",
             "observer": {
                 "block": "Terminal",
                 "uuid": "a86686b2-2d9e-4921-bd8e-42479c8b0dbf",
@@ -55,9 +55,23 @@
                 "bash"
             ],
             "command_terminator": "\n"
+        },
+        "04": {
+            "tab_id": "04",
+            "cwd": "/workspace/shadcn-ui",
+            "observer": {
+                "block": "Terminal",
+                "uuid": "8ebd366c-e6ac-45b5-8bfd-e1c7680b3df0",
+                "enable_llm_stream": false,
+                "callback_url": ""
+            },
+            "shell_command": [
+                "bash"
+            ],
+            "command_terminator": "\n"
         }
     },
-    "current_tab_id": "03",
+    "current_tab_id": "04",
     "forbidden_commands": {
         "run preview": "Use Deployer.deploy_to_public instead.",
         "serve ": "Use Deployer.deploy_to_public instead.",
